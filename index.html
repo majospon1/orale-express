@@ -52,6 +52,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .st span{min-width:26px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .feat{border-radius:16px;padding:12px 16px;margin:8px 0 4px;background:var(--red);box-shadow:0 8px 24px #0006}
 .feat .nm,.feat .ds{color:#fff}.feat .ds{opacity:.85}.feat .it{border:0}
+.op{grid-column:1;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.op button{font:600 15px Figtree,sans-serif;color:var(--ink);background:transparent;border:1px solid #6a5642;border-radius:999px;height:40px;padding:0 16px;cursor:pointer}
+.op button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+.add:disabled{background:#4a3a2c;color:#b9a68e;cursor:default}
 .feat .tag{font-size:13px;color:var(--gold);font-weight:800}
 #pedido{margin-top:30px;border-top:1px solid var(--line);padding-top:8px}
 .sum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 16px}
@@ -150,8 +154,15 @@ const MENU = [
   { id: "micheladas", t: "Micheladas", items: [P("Michelada Tradicional con soda", 8000), P("Michelada Tradicional con cerveza", 10000), P("Michelada Mango con soda", 10000), P("Michelada Mango con cerveza", 12000), P("Michelada Manzana con soda", 10000), P("Michelada Manzana con cerveza", 12000), P("Michelada Maracuyá con soda", 10000), P("Michelada Maracuyá con cerveza", 12000)] },
   { id: "bebidas", t: "Bebidas", items: [P("Limonada", 3000), P("Gaseosa personal", 4000), P("Jugo Hit", 4000), P("Coca-Cola 1 L", 6000), P("Coca-Cola 1.5 L", 8000)] }
 ];
-const ALL = [];
-MENU.forEach(c => c.items.forEach((it, i) => { it.k = c.id + "-" + i; it.c = c; ALL.push(it); }));
+const ROWS = [], ALL = [], sel = {};
+MENU.forEach(c => c.items.forEach((it, i) => {
+  it.k = c.id + "-" + i; it.c = c; ROWS.push(it);
+  if (it.n.includes("Pollo o Cerdo")) {
+    it.opts = ["Pollo", "Cerdo"].map(o => ({ o, k: it.k + "-" + o.toLowerCase(), n: it.n.replace(" Pollo o Cerdo", " de " + o), p: it.p, d: it.d, c }));
+    it.opts.forEach(v => ALL.push(v));
+  } else ALL.push(it);
+}));
+const unit = it => it.opts ? (it.opts.find(v => v.o === sel[it.k]) || null) : it;
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const $ = id => document.getElementById(id);
 const money = v => "$" + v.toLocaleString("es-CO").replace(/,/g, ".");
@@ -164,12 +175,14 @@ cart = store.get("cart") || {};
 Object.keys(cart).forEach(k => { if (!ALL.find(i => i.k === k) || !(cart[k] > 0)) delete cart[k]; });
 
 $("nav").innerHTML = MENU.map(c => `<a href="#${c.id}">${esc(c.t)}</a>`).join("") + `<a href="#pedido">Tu pedido</a>`;
-const ctl = it => {
+const ctl = row => {
+  const it = unit(row);
+  if (!it) return `<button type="button" class="add" disabled>Elige</button>`;
   const q = cart[it.k] || 0;
   return q ? `<div class="st" role="group" aria-label="Cantidad de ${esc(it.n)}"><button type="button" data-k="${it.k}" data-d="-1" aria-label="Quitar uno">−</button><span>${q}</span><button type="button" data-k="${it.k}" data-d="1" aria-label="Agregar uno">+</button></div>`
            : `<button type="button" class="add" data-k="${it.k}" data-d="1">Agregar</button>`;
 };
-const label = it => it.c.id === "micheladas" || it.c.id === "patacones" && it.n === "Picada mixta" ? it.n : it.n;
+const chips = row => row.opts ? `<div class="op" role="group" aria-label="Escoge una opción" id="o-${row.k}">${row.opts.map(v => `<button type="button" data-o="${row.k}" data-v="${v.o}" aria-pressed="${sel[row.k] === v.o}">${v.o}${cart[v.k] ? ` · ${cart[v.k]}` : ""}</button>`).join("")}</div>` : "";
 function renderMenu() {
   $("menu").innerHTML = MENU.map(c => `
     <section class="cat" id="${c.id}">
@@ -178,8 +191,9 @@ function renderMenu() {
       <div class="${c.feat ? "feat" : ""}">
       ${c.feat ? `<div class="tag">NUEVA</div>` : ""}
       ${c.items.map(it => `<div class="it" id="it-${it.k}">
-          <div class="nm">${esc(label(it))}</div>
+          <div class="nm">${esc(it.n)}</div>
           <div class="row"><span class="pr">${money(it.p)}</span><span id="c-${it.k}">${ctl(it)}</span></div>
+          ${chips(it)}
           ${it.d ? `<div class="ds">${esc(it.d)}</div>` : ""}
         </div>`).join("")}
       </div>
@@ -189,7 +203,7 @@ function lines() { return ALL.filter(it => cart[it.k] > 0).map(it => ({ it, q: c
 function nameOf(it) { return it.d && it.n === "Picada mixta" ? `${it.n} (${money(it.p)})` : it.n; }
 function fee() { return lines().length && document.querySelector("input[name=ent]:checked").value === "Domicilio" ? DOM : 0; }
 function update() {
-  ALL.forEach(it => { const el = $("c-" + it.k); if (el) el.innerHTML = ctl(it); });
+  ROWS.forEach(it => { const el = $("c-" + it.k); if (el) el.innerHTML = ctl(it); const o = $("o-" + it.k); if (o) o.outerHTML = chips(it); });
   const L = lines(), d = fee(), total = L.reduce((a, l) => a + l.s, 0) + d, n = L.reduce((a, l) => a + l.q, 0);
   $("sum").innerHTML = L.length
     ? L.map(l => `<div class="l"><span class="q">${l.q}×</span><span>${esc(nameOf(l.it))}</span><span class="pr">${money(l.s)}</span></div>`).join("") + (d ? `<div class="l"><span class="q"></span><span>Domicilio</span><span class="pr">${money(d)}</span></div>` : "") + `<div class="tot"><span>Total</span><span>${money(total)}</span></div>`
@@ -231,6 +245,8 @@ function validate() {
   send.setAttribute("aria-disabled", "false");
 }
 document.addEventListener("click", e => {
+  const ob = e.target.closest("[data-o]");
+  if (ob) { sel[ob.dataset.o] = ob.dataset.v; update(); $("o-" + ob.dataset.o)?.querySelector(`[data-v="${ob.dataset.v}"]`)?.focus(); return; }
   const b = e.target.closest("[data-k]");
   if (!b) return;
   const k = b.dataset.k, d = +b.dataset.d;
