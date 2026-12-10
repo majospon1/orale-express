@@ -121,7 +121,7 @@ footer{color:var(--soft);text-align:center;font-size:14px;padding:30px 16px 10px
         </div>
       </div>
       <label for="obs">Notas (opcional)<textarea id="obs" placeholder="Sin cebolla, salsa aparte, cambio para $50.000…"></textarea></label>
-      <p class="hint">El valor del domicilio se confirma por WhatsApp.</p>
+      <p class="hint">El domicilio cuesta $3.000 y ya está sumado al total.</p>
       <p class="err" id="err" role="status"></p>
       <a class="send" id="send" href="#pedido" aria-disabled="true">Enviar pedido por WhatsApp</a>
       <button type="button" class="clear" id="clr">Vaciar pedido</button>
@@ -133,6 +133,7 @@ footer{color:var(--soft);text-align:center;font-size:14px;padding:30px 16px 10px
 <script>
 {
 const WA = "573218886118";
+const DOM = 3000;
 const P = (n, p, d) => ({ n, p, d });
 const MENU = [
   { id: "nueva", t: "Lo nuevo", feat: true, items: [P("MegaPizzetacón", 35000, "Base de patacón cuadrada, queso costeño, pollo y cerdo")] },
@@ -186,14 +187,15 @@ function renderMenu() {
 }
 function lines() { return ALL.filter(it => cart[it.k] > 0).map(it => ({ it, q: cart[it.k], s: cart[it.k] * it.p })); }
 function nameOf(it) { return it.d && it.n === "Picada mixta" ? `${it.n} (${money(it.p)})` : it.n; }
+function fee() { return lines().length && document.querySelector("input[name=ent]:checked").value === "Domicilio" ? DOM : 0; }
 function update() {
   ALL.forEach(it => { const el = $("c-" + it.k); if (el) el.innerHTML = ctl(it); });
-  const L = lines(), total = L.reduce((a, l) => a + l.s, 0), n = L.reduce((a, l) => a + l.q, 0);
+  const L = lines(), d = fee(), total = L.reduce((a, l) => a + l.s, 0) + d, n = L.reduce((a, l) => a + l.q, 0);
   $("sum").innerHTML = L.length
-    ? L.map(l => `<div class="l"><span class="q">${l.q}×</span><span>${esc(nameOf(l.it))}</span><span class="pr">${money(l.s)}</span></div>`).join("") + `<div class="tot"><span>Total</span><span>${money(total)}</span></div>`
+    ? L.map(l => `<div class="l"><span class="q">${l.q}×</span><span>${esc(nameOf(l.it))}</span><span class="pr">${money(l.s)}</span></div>`).join("") + (d ? `<div class="l"><span class="q"></span><span>Domicilio</span><span class="pr">${money(d)}</span></div>` : "") + `<div class="tot"><span>Total</span><span>${money(total)}</span></div>`
     : `<p class="empty">Aún no has agregado nada. Toca «Agregar» en los platos que quieras.</p>`;
   $("bt").textContent = money(total);
-  $("bn").textContent = n + (n === 1 ? " producto" : " productos") + " · sin domicilio";
+  $("bn").textContent = n + (n === 1 ? " producto" : " productos") + (d ? " + domicilio" : "");
   $("bar").classList.toggle("off", !n);
   store.set("cart", cart);
   validate();
@@ -212,11 +214,12 @@ function validate() {
   $("err").textContent = msg;
   store.set("form", { nom: f.nom, dir: f.dir, bar: f.bar });
   if (msg) { send.setAttribute("aria-disabled", "true"); send.href = "#pedido"; return; }
-  const total = L.reduce((a, l) => a + l.s, 0);
+  const d = fee(), total = L.reduce((a, l) => a + l.s, 0) + d;
   const txt = [
     "¡Hola, Órale Express! 🌮 Quiero hacer este pedido:", "",
     ...L.map(l => `• ${l.q} x ${nameOf(l.it)}: ${money(l.s)}`), "",
-    `Total: ${money(total)} (sin domicilio)`, "",
+    ...(d ? [`Domicilio: ${money(d)}`] : []),
+    `Total: ${money(total)}`, "",
     `Entrega: ${f.ent}`,
     `Nombre: ${f.nom}`,
     ...(f.ent === "Domicilio" ? [`Dirección: ${f.dir}`, ...(f.bar ? [`Barrio: ${f.bar}`] : [])] : []),
@@ -238,7 +241,7 @@ document.addEventListener("click", e => {
   el?.focus();
 });
 $("f").addEventListener("input", validate);
-$("f").addEventListener("change", validate);
+$("f").addEventListener("change", update);
 $("f").addEventListener("submit", e => e.preventDefault());
 $("clr").addEventListener("click", () => { cart = {}; update(); });
 const saved = store.get("form");
